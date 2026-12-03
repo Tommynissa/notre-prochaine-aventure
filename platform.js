@@ -43,7 +43,7 @@ async function platform(i){
  try{[heroine,collectibles]=await Promise.all([loadArt('assets/anais-animation-transparent.png'),loadArt('assets/route-collectibles.png')])}catch{if(loadingCancelled)return;panel('<h2>Les illustrations n’ont pas pu se charger.</h2><button class="btn" id="back">Retour à la carte</button>');document.querySelector('#back').onclick=map;return}
  if(loadingCancelled)return;
 
- panel(`<div class="route-game"><div class="route-head"><div><h2 id="route-country">Les Pouilles</h2></div><div class="route-stats"><span id="route-energy" aria-label="Vies restantes">${'♥ '.repeat(routeTestMode?3:state.routeLives)}${'♡ '.repeat(routeTestMode?0:3-state.routeLives)}</span><strong id="route-collection">0 souvenir</strong></div><button class="btn light" id="route-pause">Pause</button></div><div class="route-window"><canvas id="route-canvas" width="960" height="540" aria-label="Parcours de plateforme à travers cinq destinations"></canvas><div class="route-cover" id="route-cover"><h3>Cinq escales, une aventure.</h3><p>Avance, saute par-dessus les obstacles et ramasse les souvenirs. Tu disposes de trois vies pour tout le parcours.</p><p>Explore aussi les passerelles pour récupérer les souvenirs perchés. À l’arrivée, saute dans l’avion !</p><button class="btn" id="route-start">En route !</button></div><div class="route-message" id="route-message" aria-live="polite"></div></div><div class="route-controls"><div><button class="route-control" id="route-left" aria-label="Aller à gauche">◀</button><button class="route-control" id="route-right" aria-label="Aller à droite">▶</button></div><span id="route-distance">Escales : 1 / 5</span><button class="route-control jump-control" id="route-jump" aria-label="Sauter">Sauter ↑</button></div></div>`);
+ panel(`<div class="route-game"><div class="route-head"><div><h2 id="route-country">Les Pouilles</h2></div><div class="route-stats"><span id="route-energy" aria-label="Vies restantes">${'♥ '.repeat(routeTestMode?3:state.routeLives)}${'♡ '.repeat(routeTestMode?0:3-state.routeLives)}</span><strong id="route-collection">0 souvenir</strong></div><button class="btn light" id="route-pause">Pause</button></div><div class="route-window"><canvas id="route-canvas" width="960" height="540" aria-label="Parcours de plateforme à travers cinq destinations"></canvas><div class="route-cover" id="route-cover"><h3>Cinq escales, une aventure.</h3><p>Maintiens la flèche pour avancer et relâche-la pour t’arrêter. Saute par-dessus les obstacles et ramasse les souvenirs. Tu disposes de trois vies pour tout le parcours.</p><p>Explore aussi les passerelles pour récupérer les souvenirs perchés. À l’arrivée, saute dans l’avion !</p><button class="btn" id="route-start">En route !</button></div><div class="route-message" id="route-message" aria-live="polite"></div></div><div class="route-controls"><div><button class="route-control" id="route-left" aria-label="Aller à gauche">◀</button><button class="route-control" id="route-right" aria-label="Aller à droite">▶</button></div><span id="route-distance">Escales : 1 / 5</span><button class="route-control jump-control" id="route-jump" aria-label="Sauter">Sauter ↑</button></div></div>`);
  document.querySelector('.panel').classList.add('platform-panel');
  const canvas=document.querySelector('#route-canvas'),c=canvas.getContext('2d'),world=ROUTE.create(),input={left:false,right:false};
  const pickupBursts=[];
@@ -51,16 +51,32 @@ async function platform(i){
  world.items.forEach((item,index)=>item.taken=!routeTestMode&&state.routeItems.includes(index));
  document.querySelector('#route-country').textContent=ROUTE.zones[zone].name;
  function persist(){if(routeTestMode)return;state.routeLives=energy;state.routeZone=zone;state.routeItems=world.items.flatMap((item,index)=>item.taken?[index]:[]);save()}
- function release(){input.left=input.right=false}
- function dispose(){persist();ended=true;cancelAnimationFrame(raf);release();document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('blur',blur)}cleanup=dispose;
+ const heldPointers=new Map(),heldKeys=new Set();
+ function syncInput(){input.left=heldKeys.has('ArrowLeft')||heldKeys.has('a')||[...heldPointers.values()].includes('left');input.right=heldKeys.has('ArrowRight')||heldKeys.has('d')||[...heldPointers.values()].includes('right')}
+ function release(){heldPointers.clear();heldKeys.clear();input.left=input.right=false;p.vx=0}
+ function pointerEnd(e){heldPointers.delete(e.pointerId);syncInput()}
+ function preventNativeGesture(e){e.preventDefault()}
+ const gameSurface=document.querySelector('.route-game');
+ gameSurface.addEventListener('contextmenu',preventNativeGesture);
+ gameSurface.addEventListener('selectstart',preventNativeGesture);
+ gameSurface.addEventListener('dragstart',preventNativeGesture);
+ window.addEventListener('pointerup',pointerEnd,true);
+ window.addEventListener('pointercancel',pointerEnd,true);
+ window.addEventListener('pagehide',blur);
+ function dispose(){persist();ended=true;cancelAnimationFrame(raf);release();document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',pointerEnd,true);window.removeEventListener('pointercancel',pointerEnd,true);gameSurface.removeEventListener('contextmenu',preventNativeGesture);gameSurface.removeEventListener('selectstart',preventNativeGesture);gameSurface.removeEventListener('dragstart',preventNativeGesture)}cleanup=dispose;
  function say(text){document.querySelector('#route-message').textContent=text;messageUntil=runTime+2.4}
  function jump(){if(started&&!paused&&!ended&&!boarding&&p.grounded){p.vy=-745;p.grounded=false}}
  function pause(){if(!started||ended)return;paused=!paused;release();const cover=document.querySelector('#route-cover');cover.hidden=!paused;document.querySelector('#route-pause').textContent=paused?'Reprendre':'Pause';if(paused){cover.innerHTML='<h3>Une petite escale ?</h3><button class="btn" id="route-resume">Reprendre</button><button class="btn light" id="route-exit">Quitter</button>';document.querySelector('#route-resume').onclick=pause;document.querySelector('#route-exit').onclick=()=>{persist();map()}}last=0}
- function keydown(e){if(['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w'].includes(e.key)){e.preventDefault();if(e.key==='ArrowLeft'||e.key==='a')input.left=true;if(e.key==='ArrowRight'||e.key==='d')input.right=true;if(['ArrowUp',' ','w'].includes(e.key)&&!e.repeat)jump()}}
- function keyup(e){if(e.key==='ArrowLeft'||e.key==='a')input.left=false;if(e.key==='ArrowRight'||e.key==='d')input.right=false}
- function visibility(){if(document.hidden&&started&&!paused)pause()}
+ function keydown(e){if(['ArrowLeft','ArrowRight','ArrowUp',' ','a','d','w'].includes(e.key)){e.preventDefault();if(!started||paused||ended||boarding)return;if(['ArrowLeft','ArrowRight','a','d'].includes(e.key)){if(!e.repeat)heldKeys.add(e.key);syncInput()}if(['ArrowUp',' ','w'].includes(e.key)&&!e.repeat)jump()}}
+ function keyup(e){heldKeys.delete(e.key);syncInput()}
+ function visibility(){if(document.hidden){release();if(started&&!paused)pause()}}
  function blur(){release()}
- for(const dir of ['left','right']){const b=document.querySelector('#route-'+dir);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);input[dir]=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>input[dir]=false}
+ for(const dir of ['left','right']){
+  const b=document.querySelector('#route-'+dir);
+  b.onpointerdown=e=>{e.preventDefault();if(!started||paused||ended||boarding||(e.pointerType==='mouse'&&e.button!==0))return;heldPointers.set(e.pointerId,dir);syncInput();b.setPointerCapture(e.pointerId)};
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=pointerEnd;
+  b.onpointermove=e=>{if(e.buttons===0)pointerEnd(e)};
+ }
  const jumpButton=document.querySelector('#route-jump');jumpButton.onpointerdown=e=>{e.preventDefault();jump()};jumpButton.onclick=e=>{if(e.detail===0)jump()};
  document.querySelector('#route-pause').onclick=pause;
 
