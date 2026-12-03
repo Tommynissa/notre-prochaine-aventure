@@ -57,13 +57,27 @@ async function platform(i){
  function pointerEnd(e){heldPointers.delete(e.pointerId);syncInput()}
  function preventNativeGesture(e){e.preventDefault()}
  const gameSurface=document.querySelector('.route-game');
+ // Safari can interpret simultaneous movement/jump touches as a pinch.
+ // Scope protection to this overlay and remove it when leaving the game.
+ const gestureSurface=gameSurface.closest('.overlay')||gameSurface;
+ const gestureOptions={passive:false};
+ const zoomEvents=['gesturestart','gesturechange','gestureend','dblclick'];
+ function preventGameTouchZoom(e){
+  if(e.touches.length>1||e.target.closest('.route-control,#route-canvas')){
+   if(e.cancelable)e.preventDefault();
+  }
+ }
+ zoomEvents.forEach(type=>gestureSurface.addEventListener(type,preventNativeGesture,gestureOptions));
+ const touchZoomEvents=['touchstart','touchmove','touchend'];
+ touchZoomEvents.forEach(type=>gestureSurface.addEventListener(type,preventGameTouchZoom,gestureOptions));
+ gestureSurface.classList.add('route-touch-locked');
  gameSurface.addEventListener('contextmenu',preventNativeGesture);
  gameSurface.addEventListener('selectstart',preventNativeGesture);
  gameSurface.addEventListener('dragstart',preventNativeGesture);
  window.addEventListener('pointerup',pointerEnd,true);
  window.addEventListener('pointercancel',pointerEnd,true);
  window.addEventListener('pagehide',blur);
- function dispose(){persist();ended=true;cancelAnimationFrame(raf);release();document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',pointerEnd,true);window.removeEventListener('pointercancel',pointerEnd,true);gameSurface.removeEventListener('contextmenu',preventNativeGesture);gameSurface.removeEventListener('selectstart',preventNativeGesture);gameSurface.removeEventListener('dragstart',preventNativeGesture)}cleanup=dispose;
+ function dispose(){zoomEvents.forEach(type=>gestureSurface.removeEventListener(type,preventNativeGesture,gestureOptions));touchZoomEvents.forEach(type=>gestureSurface.removeEventListener(type,preventGameTouchZoom,gestureOptions));gestureSurface.classList.remove('route-touch-locked');persist();ended=true;cancelAnimationFrame(raf);release();document.removeEventListener('keydown',keydown);document.removeEventListener('keyup',keyup);document.removeEventListener('visibilitychange',visibility);window.removeEventListener('blur',blur);window.removeEventListener('pagehide',blur);window.removeEventListener('pointerup',pointerEnd,true);window.removeEventListener('pointercancel',pointerEnd,true);gameSurface.removeEventListener('contextmenu',preventNativeGesture);gameSurface.removeEventListener('selectstart',preventNativeGesture);gameSurface.removeEventListener('dragstart',preventNativeGesture)}cleanup=dispose;
  function say(text){document.querySelector('#route-message').textContent=text;messageUntil=runTime+2.4}
  function jump(){if(started&&!paused&&!ended&&!boarding&&p.grounded){p.vy=-745;p.grounded=false}}
  function pause(){if(!started||ended)return;paused=!paused;release();const cover=document.querySelector('#route-cover');cover.hidden=!paused;document.querySelector('#route-pause').textContent=paused?'Reprendre':'Pause';if(paused){cover.innerHTML='<h3>Une petite escale ?</h3><button class="btn" id="route-resume">Reprendre</button><button class="btn light" id="route-exit">Quitter</button>';document.querySelector('#route-resume').onclick=pause;document.querySelector('#route-exit').onclick=()=>{persist();map()}}last=0}

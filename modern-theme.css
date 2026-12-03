@@ -219,3 +219,6 @@
 }
 .platform-panel .route-game{touch-action:none;overscroll-behavior:none}
 .platform-panel img,.platform-panel canvas{-webkit-user-drag:none}
+
+/* Include overlay margins and all controls in the platform touch surface. */
+.route-touch-locked,.route-touch-locked *{touch-action:none}
